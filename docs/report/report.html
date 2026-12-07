@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ScamShield TH — Capstone Report</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 16mm 16mm; }
+  :root { --ink:#1d1f24; --muted:#5b6070; --line:#d9dce3; --accent:#4b3fa0; --soft:#f3f2fb; --warn:#a33a2b; --ok:#1f7a4d; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Leelawadee UI", "Noto Sans Thai", Tahoma, sans-serif; color: var(--ink);
+         font-size: 10.2pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 20pt; margin: 0 0 2pt; color: var(--accent); letter-spacing: -0.2pt; }
+  .sub { color: var(--muted); margin: 0 0 10pt; }
+  h2 { font-size: 12.5pt; margin: 14pt 0 5pt; color: var(--accent); border-bottom: 1.2pt solid var(--line); padding-bottom: 2pt; }
+  h3 { font-size: 10.6pt; margin: 9pt 0 3pt; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin: 0 0 2pt; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9pt; page-break-inside: avoid; }
+  th, td { border: 0.6pt solid var(--line); padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .best { font-weight: 700; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: #f4f5f8; padding: 0 2pt; border-radius: 2pt; }
+  .box { border: 0.8pt solid var(--line); border-left: 3pt solid var(--accent); background: #fafafe; padding: 5pt 8pt; margin: 6pt 0 8pt; }
+  .fail { border-left-color: var(--warn); }
+  .caption { color: var(--muted); font-size: 8.6pt; margin: -4pt 0 8pt; }
+  .th { font-family: "Leelawadee UI", "Noto Sans Thai", Tahoma, sans-serif; }
+  .meta { display: flex; gap: 14pt; color: var(--muted); font-size: 9pt; margin-bottom: 8pt; flex-wrap: wrap; }
+  .page-break { page-break-before: always; }
+  svg text { font-family: "Segoe UI", Tahoma, sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>ScamShield TH</h1>
+<p class="sub">An agent that checks Thai SMS, LINE and email messages for scams — capstone report,
+<i>Building LLM-Powered Applications</i> (KMITL)</p>
+<div class="meta">
+  <span>Repository: github.com/NiflheimZ-P/ScamShieldTH</span>
+  <span>Model: <code>gemma-4-E4B-it</code> + <code>bge-m3</code> via the class proxy</span>
+  <span>Date: October 2026</span>
+</div>
+
+<h2>1. Problem and users</h2>
+<p>Thai phones receive a steady stream of SMS and LINE messages that impersonate couriers, banks, the electricity
+authority or the Revenue Department, advertise illegal gambling, or offer “work-from-home” tasks. Genuine messages
+from the same brands look very similar: they also carry links, coupons, login prompts and deadlines. The people most
+exposed — older relatives and busy users — need a quick, explained answer to one question: <i>is this message safe,
+and what should I do?</i></p>
+<p>ScamShield TH takes a pasted message (or a screenshot) and returns a structured verdict: scam type, risk level
+(low / medium / high / unknown), red flags quoted from the message, recommended actions with official hotlines, and
+citations to official Thai warnings. The general-purpose reference app cannot answer this: it has no Thai scam
+corpus, no notion of which domain belongs to which brand, and no scam-vs-genuine evaluation.</p>
+
+<h2>2. Design</h2>
+<svg viewBox="0 0 760 250" width="100%" height="235" role="img" aria-label="Architecture diagram">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4b3fa0"/></marker></defs>
+  <g font-size="10.5" fill="#1d1f24">
+    <rect x="6" y="88" width="104" height="60" rx="6" fill="#f3f2fb" stroke="#4b3fa0"/>
+    <text x="58" y="112" text-anchor="middle" font-weight="600">Browser</text>
+    <text x="58" y="127" text-anchor="middle">Next.js UI</text><text x="58" y="140" text-anchor="middle" fill="#5b6070">SSE trace + verdict</text>
+    <rect x="138" y="10" width="474" height="232" rx="8" fill="#fff" stroke="#d9dce3" stroke-dasharray="4 3"/>
+    <text x="148" y="26" fill="#5b6070">FastAPI backend (API key lives only here)</text>
+    <rect x="150" y="88" width="88" height="60" rx="6" fill="#fff" stroke="#4b3fa0"/>
+    <text x="194" y="112" text-anchor="middle" font-weight="600">Router</text><text x="194" y="127" text-anchor="middle">validation,</text><text x="194" y="140" text-anchor="middle">SSE stream</text>
+    <rect x="262" y="40" width="96" height="44" rx="6" fill="#fff" stroke="#4b3fa0"/>
+    <text x="310" y="58" text-anchor="middle" font-weight="600">Precheck</text><text x="310" y="73" text-anchor="middle">brand ↔ link owner</text>
+    <rect x="262" y="96" width="96" height="62" rx="6" fill="#fff" stroke="#4b3fa0"/>
+    <text x="310" y="114" text-anchor="middle" font-weight="600">Agent loop</text><text x="310" y="129" text-anchor="middle">native tools=</text><text x="310" y="142" text-anchor="middle">≤6 steps, dedupe</text>
+    <rect x="262" y="172" width="96" height="58" rx="6" fill="#fff" stroke="#4b3fa0"/>
+    <text x="310" y="190" text-anchor="middle" font-weight="600">Verdict</text><text x="310" y="205" text-anchor="middle">JSON→Pydantic</text><text x="310" y="218" text-anchor="middle">repair ≤2, guardrails</text>
+    <rect x="384" y="40" width="112" height="44" rx="6" fill="#f3f2fb" stroke="#4b3fa0"/>
+    <text x="440" y="58" text-anchor="middle" font-weight="600">inspect_url</text><text x="440" y="73" text-anchor="middle">lookalike, .go.th trust</text>
+    <rect x="384" y="96" width="112" height="44" rx="6" fill="#f3f2fb" stroke="#4b3fa0"/>
+    <text x="440" y="114" text-anchor="middle" font-weight="600">check_indicator</text><text x="440" y="129" text-anchor="middle">SQLite SELECT-only</text>
+    <rect x="384" y="152" width="112" height="44" rx="6" fill="#f3f2fb" stroke="#4b3fa0"/>
+    <text x="440" y="170" text-anchor="middle" font-weight="600">search_advisories</text><text x="440" y="185" text-anchor="middle">bge-m3+BM25, RRF</text>
+    <rect x="516" y="96" width="86" height="44" rx="6" fill="#fff" stroke="#d9dce3"/>
+    <text x="559" y="114" text-anchor="middle">indicators.db</text><text x="559" y="129" text-anchor="middle">brands.csv</text>
+    <rect x="516" y="152" width="86" height="44" rx="6" fill="#fff" stroke="#d9dce3"/>
+    <text x="559" y="170" text-anchor="middle">26 advisories</text><text x="559" y="185" text-anchor="middle">210 chunks</text>
+    <rect x="640" y="88" width="114" height="60" rx="6" fill="#f3f2fb" stroke="#4b3fa0"/>
+    <text x="697" y="112" text-anchor="middle" font-weight="600">Class proxy</text><text x="697" y="127" text-anchor="middle">gemma-4-E4B-it</text><text x="697" y="140" text-anchor="middle">bge-m3</text>
+  </g>
+  <g stroke="#4b3fa0" stroke-width="1.2" fill="none" marker-end="url(#a)">
+    <path d="M110,118 L148,118"/><path d="M238,108 L260,66"/><path d="M238,118 L260,124"/><path d="M310,158 L310,170"/>
+    <path d="M358,118 L382,62"/><path d="M358,120 L382,118"/><path d="M358,126 L382,172"/>
+    <path d="M496,118 L514,118"/><path d="M496,174 L514,174"/>
+    <path d="M358,200 C560,232 640,200 690,150"/>
+  </g>
+</svg>
+<p class="caption">Figure 1. Request flow. Router → service/agent → repositories; only the backend talks to the proxy.</p>
+
+<table>
+  <tr><th>Capability family (spec)</th><th>How it is used, and why</th></tr>
+  <tr><td>(1) Structured output</td><td>Pydantic <code>Verdict</code>. The proxy ignores <code>response_format</code>, so JSON is prompted,
+    extracted, validated and repaired (≤ 2 rounds). Cross-field rules (genuine ⇔ low risk; medium/high needs a red flag)
+    turn contradictions into repair rounds instead of shipping them. Quotes not found verbatim in the message are dropped.</td></tr>
+  <tr><td>(2) RAG</td><td>26 official warnings (Bank of Thailand, Cyber Police, Revenue Dept, PEA, Thailand Post, SEC,
+    banks, AIS; some via news outlets quoting them), chunked at 600 chars, embedded with bge-m3; hybrid BM25
+    (pythainlp word segmentation — Thai has no spaces) + Reciprocal Rank Fusion; a cosine <code>min_score</code> gate.
+    Citations are built from the retrieval trail, never from model prose.</td></tr>
+  <tr><td>(3) Evaluation</td><td>61 real labelled messages; baseline vs. agent; classification and retrieval metrics (§4).</td></tr>
+  <tr><td>(4) Agent loop</td><td>Native <code>tools=</code> on gemma, max 6 steps, duplicate-call guard, allow-list, arguments
+    validated by Pydantic, tool errors returned as strings. The tool phase never asks for JSON (that suppresses tool calls).</td></tr>
+  <tr><td>(5) Advanced: SQL</td><td>SQLite of official domains and hotlines, opened read-only, fixed SELECT with bind
+    parameters and LIMIT; the model supplies values, never SQL.</td></tr>
+  <tr><td>(6) Served interface</td><td>FastAPI + Server-Sent Events: the UI shows each tool call live, then the verdict.
+    Screenshot input uses gemma's vision; the extracted text is shown for review before scanning.</td></tr>
+</table>
+
+<h3>Design choices worth defending</h3>
+<ul>
+  <li><b>Brand–link precheck (deterministic code).</b> The single most useful signal is whether a link belongs to the
+    sender the message claims to be. Code compares brands named in the text with the owners of the linked domains
+    (30 brands, each with an evidence URL) and gives the model a CONSISTENT or MISMATCH line. A model alone only sees
+    “there is a link”, which genuine brand SMS also have.</li>
+  <li><b>Evidence floor.</b> Hard evidence — a mixed-script or typosquatted domain, a reported indicator — forces risk
+    = high in code. The model still writes the explanation; it cannot talk its way out of the evidence.</li>
+  <li><b>Advisories inform, they don't decide.</b> Retrieved warnings go in a separate prompt block used for advice
+    and naming the matching warning. When they were fed as evidence, genuine OTP and courier messages were flagged
+    (“a warning on this topic exists” read as proof). Citations attach only to medium/high verdicts.</li>
+  <li><b>Security.</b> The API key is read from <code>backend/.env</code>; the browser only calls <code>/api/*</code>.
+    The user message is delimited and declared untrusted (scam texts can carry prompt injections); uploaded images are
+    checked by MIME type and magic bytes, resized in the browser and stripped of metadata.</li>
+</ul>
+
+<h2>3. Data</h2>
+<ul>
+  <li><b>Corpus</b> — 26 pages listed in <code>data/advisories/sources.csv</code>; <code>scripts/fetch_advisories.py</code>
+    downloads them and extracts text (trafilatura); the raw text is committed so the index can be rebuilt offline.</li>
+  <li><b>Messages</b> — 61 real messages from the author's phone (<code>real.jsonl</code>): 40 scams (fake couriers,
+    gambling, task-job recruiting, bank, PEA and fine-payment impersonation, fake brand promotions) and 21 genuine (AIS,
+    Lotus's, Shopee, KKP, Flash Express, Amazon, insurer, census). Names, member numbers, tokens and personal links were replaced. Eleven labels rest on the
+    recipient's judgement (field <code>label_basis</code>), e.g. a pizza promo on <code>pizza.1112.to</code> is a scam
+    because the genuine order SMS used <code>1112pizza.com</code>.</li>
+  <li><b>Hard negatives on purpose</b> — 19 of 21 genuine messages contain a link. A related Thai benchmark
+    (ThaiScamBench, KMITL 2025) notes that when every scam has a URL and no genuine message does, detectors learn
+    “link = scam”; our set prevents that shortcut.</li>
+  <li><b>Gambling</b> was added as a scam type: 12 of 61 messages are gambling ads and lumping them into “other” would
+    distort macro-F1.</li>
+</ul>
+
+<h2>4. Evaluation</h2>
+<h3>Protocol</h3>
+<p>Metrics: for the user, the decision that matters is whether a warning appears, so the primary metric is
+<b>flag precision / recall</b> where flagged = risk medium or high and positive = scam. Secondary: scam-type accuracy and
+macro-F1. Retrieval: recall@k and MRR over advisories tagged with the message's scam type, plus <b>legit-hit</b> — the
+share of genuine messages that retrieve any warning (lower is better). All calls use <code>temperature=0</code>.
+<b>Baseline</b>: zero-shot gemma with the same verdict prompt and validation, no tools, no retrieval.</p>
+<p>The first run (v1) scored all 53 real messages and exposed a serious problem (below). Because those numbers were
+used to diagnose it, the set was then split once — seeded, stratified by scam type — into <b>dev</b> (26 real + 9
+synthetic) and <b>test</b> (27 real). Every subsequent change was made looking at dev only. Eight more real messages
+collected after all tuning (6 scam, 2 genuine) were added straight to test, giving 35.</p>
+
+<h3>v1 — the failure that shaped the design (all 53 real messages)</h3>
+<table>
+  <tr><th>System</th><th class="n">Scams caught</th><th class="n">Genuine flagged</th><th class="n">Flag precision</th><th class="n">Type acc.</th></tr>
+  <tr><td>Baseline (zero-shot)</td><td class="n">34/34</td><td class="n">13/19</td><td class="n">0.723</td><td class="n">0.604</td></tr>
+  <tr><td>Agent, URL/indicator tools</td><td class="n">34/34</td><td class="n">17/19</td><td class="n">0.667</td><td class="n">0.472</td></tr>
+</table>
+<p>Every scam was caught, but almost every genuine message with a link was flagged — and the tools made it
+<i>worse</i>: <code>inspect_url</code> reported AIS, Lotus's and Shopee links as “unknown domain”, which the model read as
+suspicious. (The RAG run stopped at the proxy's per-window token cap.)</p>
+<p>Fixes, developed on dev: (1) the brand–link precheck; (2) when no brand is named, the owner of an official link
+is treated as the sender (an extra bit.ly “read more” is normal); (3) type definitions aligned with the labelling guide;
+(4) advisory excerpts sent only to the verdict step, shortened to 400 characters, and HTTP 429 retries. On dev,
+genuine messages flagged fell to 1/13 with 22/22 scams caught.</p>
+
+<h3>Final results — held-out test set (35 real: 23 scam, 12 genuine)</h3>
+<table>
+  <tr><th>System</th><th class="n">Scams caught</th><th class="n">Genuine flagged</th><th class="n">Flag precision</th>
+      <th class="n">Flag F1</th><th class="n">Type acc.</th><th class="n">Type macro-F1</th></tr>
+  <tr><td>Baseline — zero-shot gemma</td><td class="n">23/23</td><td class="n">4/12</td><td class="n">0.852</td><td class="n">0.920</td><td class="n">0.743</td><td class="n">0.648</td></tr>
+  <tr><td>Agent, no RAG (tools + precheck)</td><td class="n">23/23</td><td class="n best">2/12</td><td class="n best">0.920</td><td class="n best">0.958</td><td class="n best">0.771</td><td class="n">0.691</td></tr>
+  <tr><td>Agent + RAG (deployed)</td><td class="n">23/23</td><td class="n">3/12</td><td class="n">0.885</td><td class="n">0.939</td><td class="n">0.743</td><td class="n best">0.692</td></tr>
+</table>
+<p>Both agent variants beat the named baseline on flag precision and F1 with no loss of recall. RAG costs one extra
+false positive (§5, case B) and, on the full 35, no longer improves type accuracy: on the first 27 it scored 22/27
+(as did the no-RAG agent in this run), on the 8 new messages only 4/8 (§5, case D). The no-RAG agent is therefore as good
+or better on every metric here; we report that rather than switch the deployed variant on the strength of the test set.
+On the original 27 the flag counts reproduced exactly (3 / 1 / 2) and type accuracy moved by at most one message
+between runs. With 12 genuine messages each one is ~8 points of false-positive rate: the differences are one or two
+messages and show direction, not statistical significance. The baseline had one unparseable verdict (counted as not flagged).</p>
+
+<h3>Measured improvement over a naive default — the retrieval score gate</h3>
+<table>
+  <tr><th>Setting (test split)</th><th class="n">Recall@3</th><th class="n">Recall@5</th><th class="n">MRR</th><th class="n">Legit-hit</th></tr>
+  <tr><td>Dense, no gate (naive default)</td><td class="n">0.696</td><td class="n">0.739</td><td class="n">0.616</td><td class="n">1.00</td></tr>
+  <tr><td><b>Dense, <code>min_score</code> = 0.40</b> (chosen on dev)</td><td class="n">0.696</td><td class="n">0.739</td><td class="n">0.616</td><td class="n best">0.92</td></tr>
+  <tr><td>Dense, <code>min_score</code> = 0.45 (previous hand-set value)</td><td class="n">0.652</td><td class="n">0.696</td><td class="n">0.573</td><td class="n">0.92</td></tr>
+  <tr><td>Hybrid BM25 + RRF, 0.40 (app default)</td><td class="n">0.609</td><td class="n">0.696</td><td class="n">0.557</td><td class="n">0.92</td></tr>
+  <tr><td>BM25 only</td><td class="n">0.478</td><td class="n">0.739</td><td class="n">0.486</td><td class="n">1.00</td></tr>
+</table>
+<p>The gate at 0.40 removes retrieved warnings for one genuine message at no cost in recall, whereas the earlier
+hand-picked 0.45 loses 4 points of recall@3. The improvement is real but small: bank, OTP and parcel messages sit close
+to the warnings in embedding space whatever their intent, so a similarity threshold cannot separate genuine from scam
+on its own — which is why the decision is made from evidence, not retrieval. <b>Hybrid</b> retrieval clearly beat dense
+on dev (R@3 0.773 vs 0.591), tied on the first 27 test messages and loses on the full 35 (0.609 vs 0.696): most of the new
+messages are gambling ads in look-alike characters, which plausibly hurt BM25's exact-token matching (not isolated). The default was chosen on dev and is kept; we report
+the reversal.
+Chunk size 600 beat 300 on hybrid R@3 in v1 (0.765 vs 0.676).</p>
+
+<h2>5. Failure analysis</h2>
+<div class="box fail"><b>A. Genuine insurance claim flagged high (all three systems).</b>
+<span class="th">“ท่านสามารถเปิดเอกสาร ด้วยเลขบัตรประชาชน 4 หลักท้าย ได้ที่ ใบเคลม https://tnibe.cc/…”</span>
+The message came after a real accident claim and quotes the insurer's real hotline (1519), but its link is an
+unverified <code>.cc</code> domain and it asks for ID-card digits — exactly the pattern of a phishing page. Nothing in
+the text distinguishes it from a forgery; only out-of-band knowledge (the user had just filed a claim) does. We consider
+this the right behaviour for a cautious assistant, but it counts as an error, and it shows why the action text
+says “check with the company through its official channel” rather than “this is fake”.</div>
+<div class="box fail"><b>B. Genuine loan contract flagged once advisories are retrieved.</b>
+<span class="th">“ธนาคารได้รับคำขอสินเชื่อของท่านแล้ว … KKP Cash Now ได้ที่ https://link.kkpfg.com/…”</span>
+Without RAG it is judged genuine (the link is on the bank's own domain). With RAG, warnings about fake loan SMS are
+retrieved and, despite the prompt rule, nudge the model to medium risk. Moving advisories out of the evidence block reduced
+this effect on the synthetic dev set (3 → 2 false positives; 0 after a further rule about safety reminders) but did not remove it.</div>
+<div class="box fail"><b>C. Type confusions that do not change the warning.</b> Gambling ads (“ลงทะเบียนรับทันที288”)
+are sometimes typed as prize scams, and “Bangkok Bank: points expiring, click kusor.cn” as generic phishing instead of
+bank impersonation. The user still sees a high-risk warning; the label taxonomy overlaps where a message both
+impersonates a sector and uses a prize lure.</div>
+<div class="box fail"><b>D. Messages added after tuning: two new failure types.</b>
+(1) Gambling ads that swap Thai letters for look-alike Latin ones (<span class="th">“ถoนไว llตกง่าย”, “สายบoล”</span>,
+links on <code>diw.to</code>) are all flagged high, but the RAG agent typed only 2 of 5 as gambling (prize, phishing,
+investment): obfuscated text matches neither the type definitions nor the advisories well. (2) A genuine Amazon sign-in
+code with a link on the real <code>amazon.co.jp</code> was flagged by all three systems: Amazon is not in
+<code>brands.csv</code>, so the precheck cannot vouch for the domain and “code + link” reads as phishing. We did not add
+Amazon after seeing the test result; it is listed as next step under brand coverage.</div>
+<div class="box"><b>A success for contrast.</b> A Discord “Steam gift $20” message showing the <i>real</i>
+<code>steamcommunity.com</code> domain is still flagged high: the URL check passes, so the verdict rests on the
+unsolicited gift-behind-a-link pattern — the prompt states that an official-looking domain does not make a message safe,
+since chat apps can display one address and open another. A variant with Thai letters inserted into the domain is
+caught deterministically by the mixed-script check and forced to high by the evidence floor.</div>
+
+<h2>6. Limitations and next steps</h2>
+<ul>
+  <li><b>Small, single-source data.</b> 61 messages from one phone; 35 in test. Next: collect from more people with
+    consent, and keep a frozen test set.</li>
+  <li><b>No reported-scam database.</b> <code>check_indicator</code> knows official channels only. Next: an opt-in
+    “report this message” flow feeding reported numbers/domains — reviewed by a person first, because automatic intake
+    invites data poisoning (scammers submitting their own messages as “safe”).</li>
+  <li><b>Brand coverage.</b> 30 brands; an unlisted genuine sender (e.g. Amazon, §5 D) is judged on content. Next:
+    domain age via RDAP (no page fetch) as an extra signal, and Thai TLD rules already in place (<code>.go.th</code>,
+    <code>.co.th</code>).</li>
+  <li><b>Knob selection is noisy at this size.</b> Hybrid won on dev, tied on 27 test messages and lost on 35. Larger dev/test sets are needed
+    before trusting retrieval choices.</li>
+  <li><b>Proxy constraints.</b> A per-window token cap and slight non-determinism at temperature 0 mean reruns can move
+    a message or two; results files are committed so the reported numbers can be checked item by item.</li>
+  <li><b>Screenshot OCR.</b> gemma's vision misreads some Thai words (e.g. a courier name), so the extracted text is
+    always shown for correction before scanning.</li>
+</ul>
+
+<h2>7. Reproducibility</h2>
+<p><code>uv sync</code> → <code>python -m scripts.build_index</code> → <code>python -m eval.run_eval --split test --mode
+{baseline|agent_norag|agent}</code> and <code>python -m eval.run_retrieval --split test</code>. 30 offline unit tests
+cover the tools, precheck, schema rules, chunking, BM25 and fusion. Per-item predictions for every number above are in
+<code>backend/eval/results/</code> (v1 in <code>results/v1/</code>).</p>
+
+</body>
+</html>

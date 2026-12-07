@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell($env:PYTHONIOENCODING='utf-8'; & \"$env:USERPROFILE\\\\.local\\\\bin\\\\uv.exe\" run python -m eval.run_eval --split dev --mode agent 2>&1 | Select-Object -Last 7)",
+      "WebSearch"
+    ]
+  }
+}
